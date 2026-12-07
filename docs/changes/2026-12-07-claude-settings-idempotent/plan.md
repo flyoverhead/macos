@@ -57,3 +57,16 @@ then run `-t claude` twice with Claude closed; the second run must report `chang
   `tasks/config.yml` on a synthetic `settings.json` in a scratch directory: equal data in Claude
   Code's order with raw unicode → `create settings` skipped; a missing managed `model` → changed,
   diff adds only `model` and keeps the unicode raw.
+- 2026-12-07: code review (verdict: ready to merge; checked end to end on ansible-core 2.16.20 and
+  2.21.5). Accepted and fixed:
+  - Owner, group and mode were enforced only on a write; a new `config | set settings
+    permissions` task enforces them on every run (scratch e2e: 0600 → changed to 0644; 0644 →
+    ok). Claude Code writes the file 0644 as the user, so it does not flap.
+  - The idempotence test imported `trust_as_template`, which exists only in 2.19+; it now falls
+    back to identity (15 passed on 2.16.20).
+  - Role README Check mode paragraph rewrapped.
+- 2026-12-07: code review findings declined by the user:
+  - `1 == true` and `1 == 1.0` compare equal, so a type-only change (int vs bool or float) is not
+    written. Rare; string vs bool and string vs int are detected.
+  - `not claude_settings_file.stat.exists or` in the `when` is redundant inside the
+    `claude_settings | length > 0` block; kept as intent.

@@ -13,6 +13,9 @@ All notable changes to `flyoverhead.macos`.
   two writers. The file is now compared as data and written only when a
   managed value differs, with unicode left unescaped. Real drift, such as a
   managed key missing from the file, is still written.
+- **`claude`: `settings.json` owner, group and mode are enforced on every
+  run** by a separate `config | set settings permissions` task, since the
+  content task now skips when the data is unchanged.
 
 ## 3.0.2
 

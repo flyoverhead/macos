@@ -5,8 +5,12 @@ import json
 import pathlib
 
 import yaml
+from ansible import template as ansible_template
 from ansible.parsing.dataloader import DataLoader
-from ansible.template import Templar, trust_as_template
+from ansible.template import Templar
+
+# ansible-core < 2.19 templates every string; only 2.19+ needs strings marked as trusted.
+trust_as_template = getattr(ansible_template, "trust_as_template", lambda value: value)
 
 ROLE = pathlib.Path(__file__).resolve().parents[2] / "roles/claude"
 TASKS = yaml.safe_load((ROLE / "tasks/config.yml").read_text(encoding="utf-8"))

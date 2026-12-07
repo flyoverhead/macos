@@ -32,6 +32,13 @@ def test_settings_keep_the_existing_format():
     assert "ensure_ascii=False" in content
 
 
+def test_settings_permissions_are_enforced_when_the_write_is_skipped():
+    task = _find(CLAUDE, "set settings permissions")
+    assert task["ansible.builtin.file"]["mode"] == "0644"
+    assert task["ansible.builtin.file"]["state"] == "file"
+    assert task["when"] == ["claude_settings_file.stat.exists"]
+
+
 def test_every_file_is_opt_in():
     assert DEFAULTS["claude_settings"] == {}
     assert DEFAULTS["claude_md"] == ""
