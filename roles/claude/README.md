@@ -48,7 +48,9 @@ user-scope MCP servers. Every part is opt-in.
   list it names replaces the existing list rather than extending it -- so a
   managed `permissions.allow` discards every permission approved
   interactively since the last run. Removing a key from the variable does not
-  remove it from the file.
+  remove it from the file. The file is compared as data and written only when
+  a managed value differs: Claude Code's own key order and unescaped unicode
+  are not a change.
 - **MCP servers are written into Claude Code's state file.** `.claude.json`
   holds the OAuth account, caches and per-project history, and Claude Code
   rewrites it constantly, so each server in `claude_mcp_servers` replaces the
@@ -70,7 +72,8 @@ user-scope MCP servers. Every part is opt-in.
 ## Check mode
 
 `--check --diff` reports drift in `settings.json`, `CLAUDE.md` and
-`statusline.sh`. The state file task is `no_log: true`, so a check run reports
+`statusline.sh`. For `settings.json`, drift means a managed value differs from
+the file, not that Claude Code reordered keys. The state file task is `no_log: true`, so a check run reports
 that `.claude.json` would change but not how.
 
 `detect | claude version` runs even in a check run; it only reads. The
