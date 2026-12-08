@@ -21,14 +21,22 @@ def _find(tasks, needle):
 
 
 def test_settings_are_merged_over_the_existing_file():
-    content = _find(CLAUDE, "create settings")["ansible.builtin.copy"]["content"]
-    assert "claude_settings_current.content" in content
-    assert "combine(claude_settings, recursive=True)" in content
+    task_vars = _find(CLAUDE, "create settings")["vars"]
+    assert "claude_settings_current.content" in task_vars["claude_settings_before"]
+    assert "combine(claude_settings, recursive=True)" in task_vars["claude_settings_after"]
 
 
-def test_settings_keep_the_existing_key_order():
+def test_settings_keep_the_existing_format():
     content = _find(CLAUDE, "create settings")["ansible.builtin.copy"]["content"]
     assert "sort_keys=False" in content
+    assert "ensure_ascii=False" in content
+
+
+def test_settings_permissions_are_enforced_when_the_write_is_skipped():
+    task = _find(CLAUDE, "set settings permissions")
+    assert task["ansible.builtin.file"]["mode"] == "0644"
+    assert task["ansible.builtin.file"]["state"] == "file"
+    assert task["when"] == ["claude_settings_file.stat.exists"]
 
 
 def test_every_file_is_opt_in():

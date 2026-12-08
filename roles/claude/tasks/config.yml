@@ -26,20 +26,38 @@
       when:
         - claude_settings_file.stat.exists
 
-    # Claude Code rewrites this file at runtime, so the managed keys are merged
-    # over it rather than replacing it.
+    # Claude Code rewrites this file at runtime with its own key order and
+    # unescaped unicode, so the managed keys are merged over it and the file is
+    # written only when the data differs.
     - name: config | create settings
       become: true
+      vars:
+        claude_settings_before: >-
+          {{ claude_settings_current.content | b64decode | from_json
+          if claude_settings_file.stat.exists else {} }}
+        claude_settings_after: >-
+          {{ claude_settings_before | combine(claude_settings, recursive=True) }}
       ansible.builtin.copy:
         content: "{{
-          (claude_settings_current.content | b64decode | from_json
-          if claude_settings_file.stat.exists else {})
-          | combine(claude_settings, recursive=True)
-          | to_nice_json(indent=2, sort_keys=False) }}\n"
+          claude_settings_after
+          | to_nice_json(indent=2, sort_keys=False, ensure_ascii=False) }}\n"
         dest: '{{ claude_config_path }}/settings.json'
         owner: '{{ claude_user_name }}'
         group: '{{ claude_user_group }}'
         mode: '0644'
+      when:
+        - not claude_settings_file.stat.exists or claude_settings_after != claude_settings_before
+
+    - name: config | set settings permissions
+      become: true
+      ansible.builtin.file:
+        path: '{{ claude_config_path }}/settings.json'
+        state: file
+        owner: '{{ claude_user_name }}'
+        group: '{{ claude_user_group }}'
+        mode: '0644'
+      when:
+        - claude_settings_file.stat.exists
 
 - name: config | create CLAUDE.md
   become: true

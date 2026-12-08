@@ -2,6 +2,21 @@
 
 All notable changes to `flyoverhead.macos`.
 
+## 3.0.3
+
+### Fixed
+
+- **`claude`: `config | create settings` reported a change on every run.**
+  Claude Code rewrites `settings.json` with raw unicode and its own key order;
+  the role re-rendered it with `\uXXXX` escapes and, for a nested map equal to
+  the managed one, the inventory's key order, so the file flapped between the
+  two writers. The file is now compared as data and written only when a
+  managed value differs, with unicode left unescaped. Real drift, such as a
+  managed key missing from the file, is still written.
+- **`claude`: `settings.json` owner, group and mode are enforced on every
+  run** by a separate `config | set settings permissions` task, since the
+  content task now skips when the data is unchanged.
+
 ## 3.0.2
 
 ### Fixed
