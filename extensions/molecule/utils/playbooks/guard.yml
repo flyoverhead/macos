@@ -1,0 +1,17 @@
+---
+
+- name: guard
+  hosts: molecule
+  gather_facts: false
+
+  tasks:
+
+    - name: guard | GitHub-hosted runner
+      ansible.builtin.assert:
+        that:
+          - lookup('env', 'GITHUB_ACTIONS') == 'true'
+          - lookup('env', 'RUNNER_ENVIRONMENT') == 'github-hosted'
+        fail_msg: >-
+          molecule here converges the machine it runs on; it only runs on
+          GitHub-hosted runners.
+        quiet: true

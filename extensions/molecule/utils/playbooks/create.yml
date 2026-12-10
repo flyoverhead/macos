@@ -1,0 +1,4 @@
+---
+
+- name: create
+  ansible.builtin.import_playbook: guard.yml

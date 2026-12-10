@@ -1,0 +1,41 @@
+---
+
+- name: verify
+  hosts: molecule
+  vars_files:
+    - vars/main.yml
+  vars:
+    claude_verify_home: '{{ ansible_facts.user_dir }}'
+
+  tasks:
+
+    - name: verify | claude runs
+      ansible.builtin.command:
+        cmd: '{{ claude_verify_home }}/.local/bin/claude --version'
+      changed_when: false
+
+    - name: verify | read files
+      ansible.builtin.slurp:
+        src: '{{ item }}'
+      register: claude_verify_files
+      loop:
+        - '{{ claude_verify_home }}/.claude/settings.json'
+        - '{{ claude_verify_home }}/.claude/CLAUDE.md'
+        - '{{ claude_verify_home }}/.claude.json'
+
+    - name: verify | statusline script
+      ansible.builtin.stat:
+        path: '{{ claude_verify_home }}/.claude/statusline.sh'
+      register: claude_verify_statusline
+
+    - name: verify | managed content is in place
+      vars:
+        claude_verify_settings: '{{ claude_verify_files.results[0].content | b64decode | from_json }}'
+        claude_verify_state: '{{ claude_verify_files.results[2].content | b64decode | from_json }}'
+      ansible.builtin.assert:
+        that:
+          - claude_verify_settings.model == claude_settings.model
+          - claude_verify_settings.env.DISABLE_TELEMETRY == claude_settings.env.DISABLE_TELEMETRY
+          - claude_verify_files.results[1].content | b64decode == claude_md
+          - claude_verify_state.mcpServers.molecule == claude_mcp_servers.molecule
+          - claude_verify_statusline.stat.executable

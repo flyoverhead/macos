@@ -1,0 +1,54 @@
+---
+
+- name: verify
+  hosts: molecule
+
+  tasks:
+
+    - name: verify | role defaults
+      ansible.builtin.include_vars:
+        file: '{{ lookup("env", "MOLECULE_PROJECT_DIRECTORY") }}/roles/ohmyzsh/defaults/main.yml'
+        name: ohmyzsh_verify_defaults
+
+    - name: verify | oh-my-zsh checkout
+      ansible.builtin.stat:
+        path: '{{ ansible_facts.user_dir }}/.oh-my-zsh/.git'
+      register: ohmyzsh_verify_checkout
+      failed_when: not ohmyzsh_verify_checkout.stat.exists
+
+    - name: verify | plugin formulae and starship
+      ansible.builtin.command:
+        cmd: /opt/homebrew/bin/brew list --formula --versions {{ item }}
+      changed_when: false
+      loop: '{{ ohmyzsh_verify_defaults.ohmyzsh_install_plugins | map(attribute="name") | list + ["starship"] }}'
+
+    - name: verify | .zshrc
+      ansible.builtin.slurp:
+        src: '{{ ansible_facts.user_dir }}/.zshrc'
+      register: ohmyzsh_verify_zshrc
+
+    - name: verify | .zshrc loads oh-my-zsh with the plugins
+      ansible.builtin.assert:
+        that:
+          - ohmyzsh_verify_zshrc.content | b64decode is search('oh-my-zsh.sh')
+          - ohmyzsh_verify_zshrc.content | b64decode is search('plugins=\(' ~ ohmyzsh_verify_defaults.ohmyzsh_plugins | join(' ') ~ '\)')
+
+    - name: verify | starship.toml
+      ansible.builtin.command:
+        cmd: test -f {{ ansible_facts.user_dir }}/.config/starship.toml
+      changed_when: false
+
+    - name: verify | login shell
+      ansible.builtin.command:
+        cmd: dscl . -read /Users/{{ ansible_user }} UserShell
+      register: ohmyzsh_verify_shell
+      changed_when: false
+      failed_when: >-
+        ohmyzsh_verify_shell.stdout | trim | split(' ') | last != ohmyzsh_verify_defaults.ohmyzsh_shell
+
+    - name: verify | interactive zsh starts
+      ansible.builtin.command:
+        cmd: zsh -i -c exit
+      environment:
+        TERM: xterm-256color
+      changed_when: false

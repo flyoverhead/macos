@@ -1,0 +1,64 @@
+---
+
+- name: verify
+  hosts: molecule
+  vars_files:
+    - vars/main.yml
+  vars:
+    packages_verify_brew: /opt/homebrew/bin/brew
+    packages_verify_home: '{{ ansible_facts.user_dir }}'
+
+  tasks:
+
+    - name: verify | formulae
+      ansible.builtin.command:
+        cmd: '{{ packages_verify_brew }} list --formula --versions {{ item }}'
+      changed_when: false
+      loop: '{{ packages_brew + ["gitleaks", "pre-commit"] }}'
+
+    - name: verify | casks
+      ansible.builtin.command:
+        cmd: '{{ packages_verify_brew }} list --cask --versions {{ item }}'
+      changed_when: false
+      loop: '{{ packages_brew_casks }}'
+
+    - name: verify | binary, dmg, pip and rosetta
+      ansible.builtin.command:
+        cmd: '{{ item }}'
+      changed_when: false
+      loop:
+        - /usr/local/bin/tflint --version
+        - test -d /Applications/Rectangle.app
+        - '{{ packages_verify_home }}/.venv/bin/yamllint --version'
+        - test -e /Library/Apple/usr/share/rosetta/rosetta
+
+    - name: verify | git config
+      community.general.git_config_info:
+        name: '{{ item.name }}'
+        scope: global
+      register: packages_verify_git
+      failed_when: packages_verify_git.config_value != item.value
+      loop: '{{ packages_git_config }}'
+      loop_control:
+        label: '{{ item.name }}'
+
+    - name: verify | files
+      ansible.builtin.stat:
+        path: '{{ item }}'
+      register: packages_verify_files
+      loop:
+        - '{{ packages_verify_home }}/.ssh/config'
+        - '{{ packages_verify_home }}/.pre-commit/hooks/pre-commit'
+        - '{{ packages_verify_home }}/Library/Application Support/iTerm2/DynamicProfiles/{{ ansible_user }}.json'
+
+    - name: verify | files exist with the right modes
+      ansible.builtin.assert:
+        that:
+          - packages_verify_files.results[0].stat.mode == '0600'
+          - packages_verify_files.results[1].stat.executable
+          - packages_verify_files.results[2].stat.exists
+
+    - name: verify | ssh config content
+      ansible.builtin.command:
+        cmd: grep -qx 'Host molecule.example.com' {{ packages_verify_home }}/.ssh/config
+      changed_when: false
