@@ -2,7 +2,7 @@
 
 All notable changes to `flyoverhead.macos`.
 
-## 2026-12-10
+## 3.0.4 - 2026-12-10
 
 ### Added
 
