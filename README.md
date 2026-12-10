@@ -26,7 +26,7 @@ install.
 - `uv`, from `packages_brew`: `roles/packages/tasks/pip.yml` hard-fails
   without it
 
-- Task `>=3.20` and [Tart](https://tart.run/), for the test harness only
+- Task `>=3.20`, for the lint, unit test and build tasks
 
 ### Installation
 
@@ -69,15 +69,15 @@ anywhere after `packages`.
     - flyoverhead.macos.osx
 ```
 
-A worked configuration for the roles is in
-[tests/group_vars/](tests/group_vars), which is what the test harness runs.
+Worked, test-sized configurations for each role are in
+`extensions/molecule/<role>/vars/main.yml`, which is what CI runs.
 
 ## 🖥 Supported OS
 
 | OS | Status |
 | :--- | :--- |
-| macOS 26 "Tahoe" (Apple Silicon) | Tested |
-| macOS 15 "Sequoia" (Apple Silicon) | Supported |
+| macOS 26 "Tahoe" (Apple Silicon) | Tested in CI (`macos-26`) |
+| macOS 15 "Sequoia" (Apple Silicon) | Tested in CI (`macos-15`) |
 
 Apple Silicon only. `packages_homebrew_root_path` defaults to `/opt/homebrew`,
 which is the Apple Silicon prefix; an Intel Mac needs it set to
@@ -150,23 +150,23 @@ which is the Apple Silicon prefix; an Intel Mac needs it set to
 
 ## 🧪 Testing
 
-Against a Tart VM:
+Every role has a molecule scenario under `extensions/molecule/<role>/`, run in CI on
+GitHub-hosted macOS runners (`macos-15` and `macos-26`, arm64). Each scenario
+converges its role on the runner itself, an ephemeral VM, with the test values in its
+`vars/main.yml`, then runs idempotence (any `changed` fails) and verify, which reads the
+result back: `brew list`, `git config`, `.zshrc`, `dockutil --find`, `defaults read`.
 
-```bash
-task vm-deploy      # clone a macos-tahoe-base VM, boot it, configure it
-task vm-provision   # re-run the playbook
-task vm-destroy
-```
+molecule does not run locally: a scenario converges the machine it runs on, so
+`utils/playbooks/guard.yml` stops any run outside a GitHub-hosted runner before a
+role task executes.
 
-Against the machine you are on:
+CI runs the scenarios whose role changed in a pull request, on both runners; push to
+`main`, the Monday schedule and a manual run test everything. Not covered: the
+Homebrew install itself (runners ship with Homebrew), VS Code extensions and settings,
+the Docker config, `packages_brew_upgrade`, and Intel Macs.
 
-```bash
-task check          # syntax check, then --check --diff
-task play
-```
-
-`task lint` runs `ansible-lint` and `yamllint`; `task build` produces the
-collection tarball.
+`task lint` runs `ansible-lint` and `yamllint`, `task test` the unit tests and `task
+build` produces the collection tarball.
 
 Check-mode support is per-role; see the `## Check mode` section of each role's
 README for what a check run does and does not cover.
@@ -181,4 +181,3 @@ GPL-3.0-only. See [LICENSE](LICENSE).
 - [Oh My Zsh](https://ohmyz.sh/) — zsh framework
 - [Starship](https://starship.rs/) — shell prompt
 - [dockutil](https://github.com/kcrawford/dockutil) — Dock management
-- [Tart](https://tart.run/) — macOS virtualization

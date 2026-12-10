@@ -1,0 +1,11 @@
+---
+
+# The runner VM is discarded after the job; there is nothing to tear down.
+- name: destroy
+  hosts: molecule
+  gather_facts: false
+
+  tasks:
+
+    - name: destroy | nothing to remove
+      ansible.builtin.meta: noop

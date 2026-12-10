@@ -1,0 +1,25 @@
+---
+
+ansible:
+  executor:
+    args:
+      ansible_playbook:
+        - --inventory=${MOLECULE_SCENARIO_DIRECTORY}/../inventory/
+  env:
+    ANSIBLE_FORCE_COLOR: 'true'
+  cfg:
+    defaults:
+      callbacks_enabled: profile_tasks
+      interpreter_python: auto_silent
+  playbooks:
+    create: ../utils/playbooks/create.yml
+    destroy: ../utils/playbooks/destroy.yml
+    converge: converge.yml
+    verify: verify.yml
+
+scenario:
+  test_sequence:
+    - create
+    - converge
+    - idempotence
+    - verify

@@ -1,0 +1,14 @@
+---
+
+claude_install: true
+claude_settings:
+  model: sonnet
+  env:
+    DISABLE_TELEMETRY: '1'
+claude_md: |
+  # molecule
+claude_statusline_install: true
+claude_mcp_servers:
+  molecule:
+    type: stdio
+    command: /usr/bin/true

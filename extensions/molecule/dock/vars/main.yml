@@ -1,0 +1,9 @@
+---
+
+dock_items_add:
+  - name: Calculator
+    path: /System/Applications/Calculator.app
+    position: 2
+dock_items_remove:
+  - Podcasts
+  - TV

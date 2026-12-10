@@ -147,9 +147,9 @@
             mode: '0755'
 
         # The profile needs a GUID and the template reads it. `command` is
-        # skipped in a check run, leaving `iterm_guid.stdout` undefined for
-        # the template, so this has to run either way -- it only generates a
-        # UUID and touches nothing.
+        # skipped in a check run, leaving `packages_iterm_guid.stdout`
+        # undefined for the template, so this has to run either way -- it only
+        # generates a UUID and touches nothing.
         - name: config | create iterm2 guid
           ansible.builtin.command:
             cmd: uuidgen

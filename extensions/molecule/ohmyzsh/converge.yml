@@ -1,0 +1,10 @@
+---
+
+- name: guard
+  ansible.builtin.import_playbook: ../utils/playbooks/guard.yml
+
+- name: converge
+  hosts: molecule
+
+  roles:
+    - role: flyoverhead.macos.ohmyzsh

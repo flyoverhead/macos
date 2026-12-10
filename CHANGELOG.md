@@ -2,6 +2,35 @@
 
 All notable changes to `flyoverhead.macos`.
 
+## 2026-12-10
+
+### Added
+
+- Molecule scenarios for every role (`extensions/molecule/`), run in GitHub
+  Actions on the `macos-15` and `macos-26` runners. Each converges its role on
+  the runner with test-sized values, checks idempotence and verifies the
+  result. A guard stops any molecule run outside a GitHub-hosted runner, so
+  nothing converges the workstation. `extensions/` and `.github/` are excluded
+  from the built collection.
+
+### Changed
+
+- README: macOS 15 and 26 (Apple Silicon) are listed as tested in CI.
+
+### Fixed
+
+- `packages`: the iTerm2 dynamic profile template read `iterm_guid`, but the
+  task registers `packages_iterm_guid`, so the profile task always failed with
+  `'iterm_guid' is undefined` when `iterm2` was in `packages_brew_casks`.
+  Found by the new molecule scenario.
+
+### Removed
+
+- The Tart VM harness and the local playbook: the Taskfile `check`, `play`
+  and `vm-*` tasks, `tests/playbook.yml`, `tests/inventory.yml`,
+  `tests/ansible.cfg`, `tests/group_vars/` and `tests/host_vars/`. The unit
+  tests in `tests/unit/` stay. The `.vagrant` ignore entries are gone too.
+
 ## 3.0.3
 
 ### Fixed

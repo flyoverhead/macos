@@ -1,0 +1,29 @@
+---
+
+- name: verify
+  hosts: molecule
+  gather_facts: false
+  vars_files:
+    - vars/main.yml
+
+  tasks:
+
+    - name: verify | added items
+      ansible.builtin.command:
+        cmd: /opt/homebrew/bin/dockutil --find '{{ item.name }}'
+      register: dock_verify_added
+      changed_when: false
+      failed_when: >-
+        dock_verify_added.rc != 0 or
+        dock_verify_added.stdout is not search('slot ' ~ item.position ~ ' ')
+      loop: '{{ dock_items_add }}'
+      loop_control:
+        label: '{{ item.name }}'
+
+    - name: verify | removed items
+      ansible.builtin.command:
+        cmd: /opt/homebrew/bin/dockutil --find '{{ item }}'
+      register: dock_verify_removed
+      changed_when: false
+      failed_when: dock_verify_removed.rc == 0
+      loop: '{{ dock_items_remove }}'
