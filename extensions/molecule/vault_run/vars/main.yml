@@ -1,0 +1,24 @@
+---
+
+vault_run_address: https://vault.invalid
+vault_run_client_path: '{{ ansible_facts.user_dir }}/molecule-vault'
+vault_run_profiles:
+  masked:
+    command:
+      - /usr/bin/env
+    mount: kv
+    path: app
+    secrets:
+      - field: token
+        env: MOLECULE_TOKEN
+  passed:
+    command:
+      - /bin/sh
+      - -c
+      - read -r line; test "${#MOLECULE_TOKEN}" -eq 21 && echo "got $line"
+    mount: kv
+    path: app
+    secrets:
+      - field: token
+        env: MOLECULE_TOKEN
+    output: pass

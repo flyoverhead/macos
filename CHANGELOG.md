@@ -2,6 +2,17 @@
 
 All notable changes to `flyoverhead.macos`.
 
+## 3.2.0 - 2026-12-22
+
+### Added
+
+- **`vault_run`: secrets reach a program without passing through an agent's
+  session.** The new role installs `vault-run`, which reads a secret from
+  Vault, starts the one program its profile names and masks the secret in the
+  output. MCP servers can start through it, so Claude Code's state file holds no
+  token.
+  **Action:** none; without `vault_run_profiles` the role does nothing.
+
 ## 3.1.0 - 2026-12-22
 
 ### Added

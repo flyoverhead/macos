@@ -1,0 +1,400 @@
+#!/usr/bin/python3 -I
+"""Start the program of a profile with its secrets from Vault, and mask them in its output."""
+
+import base64
+import json
+import os
+import pwd
+import re
+import select
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.parse
+
+CONFIG = '/usr/local/etc/vault-run.json'
+PATH = '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin'
+BASE_NAMES = {'HOME', 'USER', 'LOGNAME', 'LANG', 'TMPDIR', 'PATH'}
+KEYS = {'command', 'mount', 'path', 'secrets', 'env', 'arguments', 'output', 'directory'}
+REFUSED = 125
+VAULT_SECONDS = 15
+QUIET_SECONDS = 1
+MASK_MIN = 8
+MASK = b'[masked]'
+
+
+class Refused(Exception):
+    pass
+
+
+def load_config(path, owner):
+    try:
+        with open(path, encoding='utf-8') as file:
+            info = os.fstat(file.fileno())
+            if info.st_uid != owner or info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+                raise Refused(f"{path} must be owned by root and writable by no one else")
+            config = json.load(file)
+    except (OSError, ValueError) as error:
+        raise Refused(f"cannot read {path}: {type(error).__name__}") from None
+    if not isinstance(config, dict) or not isinstance(config.get('profiles'), dict):
+        raise Refused(f"{path} has no profiles")
+    return config
+
+
+def _text(value):
+    if not isinstance(value, str) or value == '' or '\0' in value:
+        return False
+    try:
+        value.encode()
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def check_vault(config):
+    path = config.get('vault_path')
+    if not (_text(path) and os.path.isabs(path) and _text(config.get('vault_address'))):
+        raise Refused('vault_path must be an absolute path and vault_address must be set')
+
+
+def check_profile(name, profile):
+    def need(condition, message):
+        if not condition:
+            raise Refused(f"profile {name}: {message}")
+
+    need(isinstance(profile, dict), 'must be a mapping')
+    need(not set(profile) - KEYS, f"unknown keys {sorted(set(profile) - KEYS)}")
+    command = profile.get('command')
+    need(isinstance(command, list) and command, 'command must be a list')
+    need(all(isinstance(part, str) for part in command), 'command must contain only strings')
+    need(os.path.isabs(command[0]), 'the program must be an absolute path')
+    need(_text(profile.get('mount')) and _text(profile.get('path')), 'mount and path are required')
+    need(profile.get('output', 'mask') in ('mask', 'pass'), 'output must be mask or pass')
+    need(isinstance(profile.get('arguments', False), bool), 'arguments must be true or false')
+    directory = profile.get('directory', '/')
+    need(_text(directory) and os.path.isabs(directory), 'directory must be an absolute path')
+    env = profile.get('env', {})
+    need(isinstance(env, dict), 'env must be a mapping')
+    need(all(isinstance(value, str) for value in env.values()), 'env values must be strings')
+    secrets = profile.get('secrets')
+    need(isinstance(secrets, list) and secrets, 'secrets must be a list')
+    names = list(env)
+    for secret in secrets:
+        need(isinstance(secret, dict), 'each secret must be a mapping')
+        need(not set(secret) - {'field', 'env', 'file', 'mask'}, 'a secret has unknown keys')
+        need(_text(secret.get('field')), 'each secret needs a field')
+        need(('env' in secret) != ('file' in secret), 'each secret needs either env or file')
+        need(isinstance(secret.get('mask', True), bool), 'mask must be true or false')
+        names.append(secret.get('env', secret.get('file')))
+    need(all(_text(n) and '=' not in n for n in names), 'invalid variable name')
+    need(len(set(names)) == len(names), 'a variable is set twice')
+    need(not set(names) & BASE_NAMES, f"{sorted(BASE_NAMES)} cannot be set")
+
+
+def base_environment():
+    # Nothing comes from the caller: it could redirect Vault or a package runner.
+    user = pwd.getpwuid(os.getuid())
+    # 65537 is _CS_DARWIN_USER_TEMP_DIR, which Python 3.9 has no name for.
+    temporary = os.confstr(65537) if sys.platform == 'darwin' else '/tmp'
+    return {
+        'HOME': user.pw_dir,
+        'USER': user.pw_name,
+        'LOGNAME': user.pw_name,
+        'LANG': 'en_US.UTF-8',
+        'TMPDIR': temporary or '/tmp',
+        'PATH': PATH,
+    }
+
+
+def read_entry(config, profile, env):
+    where = f"{profile['mount']}/{profile['path']}"
+    vault = config['vault_path']
+    command = [vault, 'kv', 'get', '-format=json', f"-mount={profile['mount']}", profile['path']]
+    try:
+        result = subprocess.run(
+            command,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env={**env, 'VAULT_ADDR': config['vault_address']},
+            cwd='/',
+            timeout=VAULT_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        raise Refused(f"Vault gave no answer in {VAULT_SECONDS} seconds") from None
+    except OSError as error:
+        raise Refused(f"cannot start {vault}: {error.strerror}") from None
+    if result.returncode != 0:
+        if b'No value found' in result.stderr:
+            raise Refused(f"no entry {where} in Vault")
+        if b'permission denied' in result.stderr or b'missing client token' in result.stderr:
+            raise Refused(f"Vault denied {where}; run `vault login` and try again")
+        raise Refused(f"cannot read {where} from Vault; check `vault status` and `vault login`")
+    try:
+        entry = json.loads(result.stdout)['data']['data']
+    except (ValueError, KeyError, TypeError):
+        entry = None
+    if not isinstance(entry, dict):
+        raise Refused(f"no entry {where} in Vault")
+    return entry
+
+
+def parts(value):
+    """Return what a program may print of a value: all of it, or a line without its indent."""
+    lines = [line.strip() for line in value.splitlines()]
+    return {value.strip()} | {
+        line for line in lines if len(line) >= MASK_MIN and not line.startswith('-----')
+    }
+
+
+def forms(value):
+    """Return the byte strings that reveal a value: plain and in common encodings."""
+    texts = {value}
+    for ascii_only in (True, False):
+        text = json.dumps(value, ensure_ascii=ascii_only)[1:-1]
+        # Go escapes these three, PHP the slash, and others write the digits in upper case.
+        html = text.replace('<', r'\u003c').replace('>', r'\u003e').replace('&', r'\u0026')
+        for variant in (text, html):
+            for slash in (variant, variant.replace('/', r'\/')):
+                upper = re.sub(r'\\u[0-9a-f]{4}', lambda m: r'\u' + m.group()[2:].upper(), slash)
+                texts |= {slash, upper}
+    for text in (
+        urllib.parse.quote(value),
+        urllib.parse.quote(value, safe=''),
+        urllib.parse.quote_plus(value),
+    ):
+        texts |= {text, re.sub('%[0-9A-F]{2}', lambda m: m.group().lower(), text)}
+    found = {text.encode() for text in texts}
+    # Inside a longer text, such as `user:token`, base64 depends on the offset modulo 3. Only
+    # the characters that the value alone decides are used.
+    raw = value.encode()
+    for offset in range(3):
+        encoded = base64.b64encode(b'\0' * offset + raw)
+        stable = encoded[-(-offset * 8 // 6) : (offset + len(raw)) * 8 // 6]
+        found |= {stable, stable.translate(bytes.maketrans(b'+/', b'-_'))}
+    return found
+
+
+class Masker:
+    def __init__(self, values):
+        texts = {part for value in values for part in parts(value)}
+        self.needles = sorted({form for text in texts for form in forms(text)}, key=len)[::-1]
+        # The lookahead also finds a needle that starts inside another one.
+        self.pattern = re.compile(b'(?=(' + b'|'.join(map(re.escape, self.needles)) + b'))')
+        self.longest = max(map(len, self.needles))
+        self.rest = b''
+
+    def _open_end(self, data):
+        """Return where the longest possible start of a needle begins at the end of data."""
+        for size in range(min(self.longest - 1, len(data)), 0, -1):
+            tail = data[-size:]
+            if any(len(needle) > size and needle.startswith(tail) for needle in self.needles):
+                return len(data) - size
+        return len(data)
+
+    def _spans(self, data):
+        spans = []
+        for match in self.pattern.finditer(data):
+            start, end = match.span(1)
+            if spans and start < spans[-1][1]:
+                spans[-1][1] = max(end, spans[-1][1])
+            else:
+                spans.append([start, end])
+        return spans
+
+    def _mask(self, data, spans, end):
+        out, position = [], 0
+        for start, stop in spans:
+            out += [data[position:start], MASK]
+            position = stop
+        return b''.join([*out, data[position:end]])
+
+    def feed(self, data):
+        data = self.rest + data
+        end = self._open_end(data)
+        spans = self._spans(data)
+        for start, stop in spans:
+            if start < end < stop:
+                end = start
+        self.rest = data[end:]
+        return self._mask(data, [span for span in spans if span[1] <= end], end)
+
+    def finish(self):
+        rest, self.rest = self.rest, b''
+        return self._mask(rest, self._spans(rest), len(rest))
+
+
+def write_all(target, data):
+    while data:
+        try:
+            data = data[os.write(target, data) :]
+        except BlockingIOError:
+            select.select([], [target], [])
+
+
+def pump(source, target, masker, ended):
+    """Copy until the end, or until the program has ended and its children are quiet."""
+    try:
+        quiet_since = None
+        while True:
+            if not select.select([source], [], [], 0.2)[0]:
+                if ended.is_set():
+                    quiet_since = quiet_since or time.monotonic()
+                    if time.monotonic() - quiet_since >= QUIET_SECONDS:
+                        break
+                continue
+            quiet_since = None
+            data = os.read(source.fileno(), 65536)
+            if not data:
+                break
+            write_all(target, masker.feed(data))
+        write_all(target, masker.finish())
+    except OSError:
+        pass
+    finally:
+        # A closed reader must stop the program, as it would without this command.
+        source.close()
+
+
+def deliver(profile, entry, env, directory):
+    """Add the secrets to env and return the values to mask."""
+    masked = []
+    for number, secret in enumerate(profile['secrets']):
+        field = secret['field']
+        value = entry.get(field)
+        if not _text(value):
+            raise Refused(f"field {field} is missing, empty or not text in {profile['path']}")
+        if secret.get('mask', True):
+            if profile.get('output', 'mask') == 'mask' and len(value.strip()) < MASK_MIN:
+                raise Refused(f"field {field} is shorter than {MASK_MIN} characters, cannot mask")
+            masked.append(value)
+        if 'env' in secret:
+            env[secret['env']] = value
+            continue
+        path = os.path.join(directory, str(number))
+        with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as file:
+            file.write(value.encode())
+        env[secret['file']] = path
+    return masked
+
+
+class Signals:
+    """Pass signals to the program, or stop cleanly while it is not running."""
+
+    def __init__(self):
+        self.starting = False
+        self.child = None
+        self.waiting = []
+        for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP, signal.SIGQUIT):
+            # `nohup` ignores a signal, and the program must inherit that.
+            if signal.getsignal(number) != signal.SIG_IGN:
+                signal.signal(number, self.handle)
+
+    def handle(self, number, _frame):
+        if self.child is not None and self.child.poll() is None:
+            if not (number in (signal.SIGINT, signal.SIGQUIT) and self._from_terminal()):
+                self.child.send_signal(number)
+        elif self.starting:
+            self.waiting.append(number)
+        else:
+            sys.exit(128 + number)
+
+    @staticmethod
+    def _from_terminal():
+        # The terminal sends these to the whole foreground group, so the program has it already.
+        try:
+            terminal = os.open('/dev/tty', os.O_RDONLY | os.O_NOCTTY)
+        except OSError:
+            return False
+        try:
+            return os.tcgetpgrp(terminal) == os.getpgrp()
+        except OSError:
+            return False
+        finally:
+            os.close(terminal)
+
+    def started(self, child):
+        self.child = child
+        self.starting = False
+        for number in self.waiting:
+            child.send_signal(number)
+
+
+def start(command, profile, env, masked, signals):
+    directory = profile.get('directory', env['HOME'])
+    if not os.path.isdir(directory):
+        raise Refused(f'directory {directory} does not exist')
+    mask = profile.get('output', 'mask') == 'mask' and masked
+    pipe = subprocess.PIPE if mask else None
+    signals.starting = True
+    try:
+        child = subprocess.Popen(command, env=env, cwd=directory, stdout=pipe, stderr=pipe)
+    except OSError as error:
+        raise Refused(f'cannot start {command[0]}: {error.strerror}') from None
+    signals.started(child)
+    ended = threading.Event()
+    pumps = []
+    if mask:
+        for source, target in ((child.stdout, 1), (child.stderr, 2)):
+            arguments = (source, target, Masker(masked), ended)
+            pumps.append(threading.Thread(target=pump, args=arguments, daemon=True))
+    for thread in pumps:
+        thread.start()
+    code = child.wait()
+    ended.set()
+    for thread in pumps:
+        thread.join()
+    return code if code >= 0 else 128 - code
+
+
+def run(argv, config_path, owner):
+    signals = Signals()
+    if len(argv) == 2 and argv[0] == '--check':
+        config = load_config(argv[1], owner)
+        check_vault(config)
+        for name, profile in config['profiles'].items():
+            check_profile(name, profile)
+        return 0
+    config = load_config(config_path, owner)
+    known = ', '.join(sorted(config['profiles'])) or 'none'
+    if not argv or argv[0] not in config['profiles']:
+        raise Refused(f"usage: vault-run <profile> [arguments]; profiles: {known}")
+    name, arguments = argv[0], argv[1:]
+    profile = config['profiles'][name]
+    check_vault(config)
+    check_profile(name, profile)
+    if arguments and not profile.get('arguments', False):
+        raise Refused(f"profile {name} takes no arguments")
+
+    env = base_environment()
+    entry = read_entry(config, profile, env)
+    env.update(profile.get('env', {}))
+    directory = tempfile.mkdtemp(prefix='vault-run-', dir=env['TMPDIR'])
+    try:
+        masked = deliver(profile, entry, env, directory)
+        files = {'{%s}' % s['file']: env[s['file']] for s in profile['secrets'] if 'file' in s}
+        command = [files.get(part, part) for part in profile['command']]
+        return start(command + arguments, profile, env, masked, signals)
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
+
+
+def main(argv, config_path=CONFIG, owner=0):
+    try:
+        return run(argv, config_path, owner)
+    except Refused as error:
+        print(f"vault-run: {error}", file=sys.stderr)
+        return REFUSED
+    except Exception as error:  # A traceback could show a value.
+        print(f'vault-run: unexpected {type(error).__name__}', file=sys.stderr)
+        return REFUSED
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

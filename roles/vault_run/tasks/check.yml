@@ -1,0 +1,49 @@
+---
+
+- name: check | vault settings
+  ansible.builtin.assert:
+    that:
+      - vault_run_address is match('https?://.')
+      - vault_run_client_path is match('/.')
+    fail_msg: vault_run_address must be a URL and vault_run_client_path an absolute path
+    quiet: true
+
+- name: check | profiles
+  ansible.builtin.assert:
+    that:
+      - item.value.command | default([]) | first | default('') is match('/.')
+      - item.value.mount | default('') | length > 0
+      - item.value.path | default('') | length > 0
+      - item.value.secrets | default([]) | length > 0
+    fail_msg: >-
+      profile {{ item.key }} needs command with an absolute path, mount, path
+      and secrets
+    quiet: true
+  loop: '{{ vault_run_profiles | dict2items }}'
+  loop_control:
+    label: '{{ item.key }}'
+
+- name: check | installation directories
+  ansible.builtin.stat:
+    path: '{{ item }}'
+    follow: true
+  register: vault_run_directories
+  loop:
+    - /usr/local
+    - /usr/local/bin
+    - /usr/local/etc
+
+# Whoever can write there can replace the command and get every secret.
+- name: check | installation directories belong to root
+  ansible.builtin.assert:
+    that:
+      - item.stat.uid == 0
+      - not item.stat.wgrp
+      - not item.stat.woth
+    fail_msg: '{{ item.item }} must be owned by root and writable by no one else'
+    quiet: true
+  loop: '{{ vault_run_directories.results }}'
+  loop_control:
+    label: '{{ item.item }}'
+  when:
+    - item.stat.exists
