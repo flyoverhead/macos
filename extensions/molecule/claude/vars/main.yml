@@ -12,3 +12,11 @@ claude_mcp_servers:
   molecule:
     type: stdio
     command: /usr/bin/true
+claude_policy:
+  cleanupPeriodDays: 14
+  permissions:
+    deny:
+      - Read(~/.molecule-policy)
+claude_policy_paths:
+  - '{{ ansible_facts.user_dir }}/.claude/settings.json'
+  - '{{ ansible_facts.user_dir }}/.claude-second/settings.json'
