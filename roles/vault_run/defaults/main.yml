@@ -1,0 +1,23 @@
+---
+
+# Address of the Vault server. Required when there are profiles.
+vault_run_address: ''
+
+# Vault client, as an absolute path.
+vault_run_client_path: /opt/homebrew/bin/vault
+
+# Profiles by name; the keys are described in the README. Empty means the role
+# does nothing.
+vault_run_profiles: {}
+  # tickets:
+  #   command:
+  #     - /opt/homebrew/bin/uvx
+  #     - tickets-mcp==1.2.3
+  #   mount: kv
+  #   path: me/tickets
+  #   secrets:
+  #     - field: token
+  #       env: TICKETS_TOKEN
+  #   env:
+  #     TICKETS_URL: https://tickets.example.com
+  #   output: pass

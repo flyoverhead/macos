@@ -1,0 +1,13 @@
+---
+
+- name: check
+  ansible.builtin.include_tasks:
+    file: check.yml
+  when:
+    - vault_run_profiles | length > 0
+
+- name: config
+  ansible.builtin.include_tasks:
+    file: config.yml
+  when:
+    - vault_run_profiles | length > 0

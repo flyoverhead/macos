@@ -1,0 +1,32 @@
+---
+
+- name: config | create directories
+  become: true
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: directory
+    owner: root
+    group: wheel
+    mode: '0755'
+  loop:
+    - /usr/local/bin
+    - /usr/local/etc
+
+- name: config | create command
+  become: true
+  ansible.builtin.copy:
+    src: vault-run
+    dest: /usr/local/bin/vault-run
+    owner: root
+    group: wheel
+    mode: '0755'
+
+- name: config | create profiles
+  become: true
+  ansible.builtin.template:
+    src: vault-run.json.j2
+    dest: /usr/local/etc/vault-run.json
+    validate: /usr/local/bin/vault-run --check %s
+    owner: root
+    group: wheel
+    mode: '0644'

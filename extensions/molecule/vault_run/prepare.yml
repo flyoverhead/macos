@@ -1,0 +1,31 @@
+---
+
+- name: guard
+  ansible.builtin.import_playbook: ../utils/playbooks/guard.yml
+
+- name: prepare
+  hosts: molecule
+
+  tasks:
+
+    # The runner image gives /usr/local/bin to its user, which the role refuses.
+    - name: prepare | give the installation directories to root
+      become: true
+      ansible.builtin.file:
+        path: '{{ item }}'
+        state: directory
+        owner: root
+        group: wheel
+        mode: '0755'
+      loop:
+        - /usr/local
+        - /usr/local/bin
+
+    - name: prepare | create fake vault client
+      ansible.builtin.copy:
+        content: |
+          #!/bin/sh
+          test "$VAULT_ADDR" = https://vault.invalid || exit 1
+          echo '{"data": {"data": {"token": "molecule-not-a-secret"}}}'
+        dest: '{{ ansible_facts.user_dir }}/molecule-vault'
+        mode: '0755'

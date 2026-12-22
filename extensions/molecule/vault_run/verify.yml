@@ -1,0 +1,45 @@
+---
+
+- name: verify
+  hosts: molecule
+
+  tasks:
+
+    - name: verify | installed files
+      ansible.builtin.stat:
+        path: '{{ item }}'
+      register: vault_run_verify_files
+      loop:
+        - /usr/local/bin/vault-run
+        - /usr/local/etc/vault-run.json
+
+    - name: verify | masked profile ignores the environment of the caller
+      ansible.builtin.command:
+        cmd: /usr/local/bin/vault-run masked
+      environment:
+        VAULT_ADDR: https://other.invalid
+      register: vault_run_verify_masked
+      changed_when: false
+
+    - name: verify | passed profile exchanges standard input and output
+      ansible.builtin.command:
+        cmd: /usr/local/bin/vault-run passed
+        stdin: hello
+      register: vault_run_verify_passed
+      changed_when: false
+
+    - name: verify | unknown profile
+      ansible.builtin.command:
+        cmd: /usr/local/bin/vault-run other
+      register: vault_run_verify_unknown
+      changed_when: false
+      failed_when: vault_run_verify_unknown.rc != 125
+
+    - name: verify | results
+      ansible.builtin.assert:
+        that:
+          - vault_run_verify_files.results | map(attribute='stat.pw_name') | unique == ['root']
+          - vault_run_verify_files.results | map(attribute='stat.mode') == ['0755', '0644']
+          - "'MOLECULE_TOKEN=[masked]' in vault_run_verify_masked.stdout_lines"
+          - "'molecule-not-a-secret' not in vault_run_verify_masked.stdout"
+          - vault_run_verify_passed.stdout == 'got hello'
