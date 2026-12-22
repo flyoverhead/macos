@@ -23,7 +23,7 @@ def _find(tasks, needle):
 def test_settings_are_merged_over_the_existing_file():
     task_vars = _find(CLAUDE, "create settings")["vars"]
     assert "item.content" in task_vars["claude_settings_before"]
-    assert "combine(claude_settings, recursive=True)" in task_vars["claude_settings_after"]
+    assert "combine(claude_settings if" in task_vars["claude_settings_after"]
 
 
 def test_settings_keep_the_existing_format():

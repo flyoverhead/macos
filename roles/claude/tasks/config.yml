@@ -15,7 +15,8 @@
   vars:
     claude_settings_own_path: '{{ claude_config_path }}/settings.json'
     claude_settings_paths: >-
-      {{ [claude_settings_own_path] if claude_settings | length > 0 else [] }}
+      {{ ([claude_settings_own_path] if claude_settings | length > 0 else [])
+      | union(claude_policy_paths if claude_policy | length > 0 else []) }}
   block:
 
     - name: config | check settings
@@ -36,7 +37,8 @@
 
     # Claude Code rewrites this file at runtime with its own key order and
     # unescaped unicode, so the managed keys are merged over it and the file is
-    # written only when the data differs.
+    # written only when the data differs. `prepend_rp` keeps the rules Claude Code
+    # appends to a list last, so an approved rule is not drift.
     - name: config | create settings
       become: true
       vars:
@@ -45,7 +47,11 @@
         claude_settings_before: >-
           {{ item.content | b64decode | from_json if claude_settings_exists else {} }}
         claude_settings_after: >-
-          {{ claude_settings_before | combine(claude_settings, recursive=True) }}
+          {{ claude_settings_before
+          | combine(claude_settings if claude_settings_path == claude_settings_own_path else {},
+          recursive=True)
+          | combine(claude_policy if claude_settings_path in claude_policy_paths else {},
+          recursive=True, list_merge='prepend_rp') }}
       ansible.builtin.copy:
         content: "{{
           claude_settings_after

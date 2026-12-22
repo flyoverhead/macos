@@ -76,8 +76,8 @@ def _run(live, managed, policy=None, path="/tmp/claude/settings.json", policy_pa
     return templar.template(trust_as_template(task["ansible.builtin.copy"]["content"]))
 
 
-def _changes(live, managed):
-    written = _run(live, managed)
+def _changes(live, managed, *args, **kwargs):
+    written = _run(live, managed, *args, **kwargs)
     return written is not None and written != live
 
 
