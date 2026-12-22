@@ -7,10 +7,9 @@ base=${2:-}
 dir=extensions/molecule
 namespace=$(awk '/^namespace:/ {print $2}' galaxy.yml)
 name=$(awk '/^name:/ {print $2}' galaxy.yml)
-# GitHub-hosted runner labels; matrix.distro is the runs-on label. macOS runners are scarce, so a
-# pull request uses the newest one, and main and the weekly run use both.
-runners=(macos-15 macos-26)
-[[ $event != pull_request ]] || runners=(macos-26)
+# GitHub-hosted runner labels every scenario runs on; matrix.distro is the runs-on label.
+# GitHub has no macos-27 label: its macOS 27 image is called xcode-27.
+runners=(xcode-27)
 
 # Captured first: a failure inside a process substitution would not stop the script under set -e.
 scenarios=$(cd "$dir" && printf '%s\n' */molecule.yml | sed 's|/molecule.yml$||' | sort)

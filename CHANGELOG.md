@@ -13,6 +13,12 @@ All notable changes to `flyoverhead.macos`.
   token.
   **Action:** none; without `vault_run_profiles` the role does nothing.
 
+### Changed
+
+- CI tests macOS 27 only. macOS 15 and 26 are no longer tested.
+  **Action:** none for macOS 27; on an older version, check a run with
+  `--check --diff` first.
+
 ## 3.1.0 - 2026-12-22
 
 ### Added

@@ -76,8 +76,7 @@ Worked, test-sized configurations for each role are in
 
 | OS | Status |
 | :--- | :--- |
-| macOS 26 "Tahoe" (Apple Silicon) | Tested in CI (`macos-26`) |
-| macOS 15 "Sequoia" (Apple Silicon) | Tested in CI (`macos-15`) |
+| macOS 27 (Apple Silicon) | Tested in CI (`xcode-27`) |
 
 Apple Silicon only. `packages_homebrew_root_path` defaults to `/opt/homebrew`,
 which is the Apple Silicon prefix; an Intel Mac needs it set to
@@ -152,7 +151,7 @@ which is the Apple Silicon prefix; an Intel Mac needs it set to
 ## 🧪 Testing
 
 Every role has a molecule scenario under `extensions/molecule/<role>/`, run in CI on
-GitHub-hosted macOS runners (`macos-15` and `macos-26`, arm64). Each scenario
+GitHub-hosted macOS 27 runner (`xcode-27`, arm64). Each scenario
 converges its role on the runner itself, an ephemeral VM, with the test values in its
 `vars/main.yml`, then runs idempotence (any `changed` fails) and verify, which reads the
 result back: `brew list`, `git config`, `.zshrc`, `dockutil --find`, `defaults read`.

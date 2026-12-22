@@ -10,7 +10,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / ".github/scripts/molecule-scenarios.sh"
 CI = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
 GALAXY = "namespace: acme\nname: tools\nversion: 1.0.0\ndependencies: {}\n"
-BOTH = {"macos-15", "macos-26"}
+MACOS = {"xcode-27"}
 
 
 class Repo:
@@ -58,21 +58,16 @@ def repo(tmp_path):
     return Repo(tmp_path)
 
 
-def test_pull_request_tests_the_changed_role_on_the_newest_macos(repo):
+@pytest.mark.parametrize("event", ["pull_request", "push"])
+def test_a_change_tests_the_changed_role(repo, event):
     repo.write("roles/alpha/tasks/main.yml", "--- # changed\n")
     repo.commit()
-    assert repo.jobs("pull_request", repo.base) == {"alpha": {"macos-26"}}
-
-
-def test_push_tests_the_changed_role_on_both(repo):
-    repo.write("roles/alpha/tasks/main.yml", "--- # changed\n")
-    repo.commit()
-    assert repo.jobs("push", repo.base) == {"alpha": BOTH}
+    assert repo.jobs(event, repo.base) == {"alpha": MACOS}
 
 
 @pytest.mark.parametrize("event", ["schedule", "workflow_dispatch"])
-def test_other_events_test_everything_on_both(repo, event):
-    assert repo.jobs(event, "") == {"alpha": BOTH, "beta": BOTH}
+def test_other_events_test_everything(repo, event):
+    assert repo.jobs(event, "") == {"alpha": MACOS, "beta": MACOS}
 
 
 def test_version_change_alone_needs_no_job(repo):
@@ -87,7 +82,7 @@ def test_version_change_with_a_role_needs_only_that_role(repo):
     repo.write("galaxy.yml", GALAXY.replace("1.0.0", "1.1.0"))
     repo.write("roles/beta/defaults/main.yml", "---\n")
     repo.commit()
-    assert repo.jobs("pull_request", repo.base) == {"beta": {"macos-26"}}
+    assert repo.jobs("pull_request", repo.base) == {"beta": MACOS}
 
 
 @pytest.mark.parametrize(
@@ -117,7 +112,7 @@ def test_other_galaxy_changes_test_everything(repo, text):
 def test_shared_files_test_everything(repo, name):
     repo.write(name, "changed\n")
     repo.commit()
-    assert repo.jobs("pull_request", repo.base) == {"alpha": {"macos-26"}, "beta": {"macos-26"}}
+    assert repo.jobs("pull_request", repo.base) == {"alpha": MACOS, "beta": MACOS}
 
 
 def test_role_used_by_another_scenario_selects_both(repo):
@@ -130,7 +125,7 @@ def test_role_used_by_another_scenario_selects_both(repo):
 
 @pytest.mark.parametrize("base", ["0" * 40, "f" * 40, ""])
 def test_push_with_an_unknown_base_tests_everything(repo, base):
-    assert repo.jobs("push", base) == {"alpha": BOTH, "beta": BOTH}
+    assert repo.jobs("push", base) == {"alpha": MACOS, "beta": MACOS}
 
 
 def test_pull_request_without_a_base_is_an_error(repo):
