@@ -39,6 +39,9 @@ Each secret has a `field` of the Vault entry and one way to deliver it:
 
 `mask: false` marks a value that is not secret, such as a user name.
 
+Profiles are templated by Ansible, so `{{`, `{%` and `{#` in a value, for example the shell's
+`${#NAME}`, need `!unsafe`.
+
 ## Examples
 
 A command-line tool:

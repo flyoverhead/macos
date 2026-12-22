@@ -92,7 +92,9 @@ def test_directory_checks_follow_symlinks():
 def test_command_accepts_the_rendered_profiles(tmp_path):
     text = (ROLE / "templates/vault-run.json.j2").read_text(encoding="utf-8")
     config = _template(
-        text, **{**MOLECULE, "vault_run_client_path": "/usr/bin/true", "ansible_facts": {}}
+        text,
+        # Trusted, as Ansible treats a vars file: `{#` and the like in a value are Jinja syntax.
+        **{**_trust(MOLECULE), "ansible_facts": {"user_dir": "/Users/me"}},
     )
     config = json.loads(config) if isinstance(config, str) else config
     sys.dont_write_bytecode = True
