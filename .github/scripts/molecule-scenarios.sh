@@ -7,11 +7,13 @@ base=${2:-}
 dir=extensions/molecule
 namespace=$(awk '/^namespace:/ {print $2}' galaxy.yml)
 name=$(awk '/^name:/ {print $2}' galaxy.yml)
-# GitHub-hosted runner labels every scenario runs on; matrix.distro is the runs-on label.
+# GitHub-hosted runner labels; matrix.distro is the runs-on label. macOS runners are scarce, so a
+# pull request uses the newest one, and main and the weekly run use both.
 runners=(macos-15 macos-26)
+[[ $event != pull_request ]] || runners=(macos-26)
 
 # Captured first: a failure inside a process substitution would not stop the script under set -e.
-scenarios=$(find "$dir" -mindepth 2 -maxdepth 2 -name molecule.yml -printf '%h\n' | xargs -n1 basename | sort)
+scenarios=$(cd "$dir" && printf '%s\n' */molecule.yml | sed 's|/molecule.yml$||' | sort)
 mapfile -t all <<< "$scenarios"
 
 pairs() {
@@ -20,16 +22,27 @@ pairs() {
   done | jq -cs .
 }
 
-if [[ $event != pull_request ]]; then
+if [[ $event == pull_request && -z $base ]]; then
+  echo 'pull_request needs a base sha' >&2
+  exit 1
+fi
+
+# The base of a push is unknown when the branch is new or was rewritten.
+if [[ $event != pull_request && $event != push ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
   pairs "${all[@]}"
   exit 0
 fi
 
-[[ -n $base ]] || { echo 'pull_request needs a base sha' >&2; exit 1; }
 diff=$(git diff --name-only "$base"...HEAD)
 mapfile -t changed <<< "$diff"
 
+# A release changes only the version, and no role depends on that.
+galaxy=$(git diff -U0 "$base"...HEAD -- galaxy.yml | sed -nE '/^(\+\+\+|---|[+-]version:) /d; /^[+-]/p')
+
 for f in "${changed[@]}"; do
+  if [[ $f == galaxy.yml && -z $galaxy ]]; then
+    continue
+  fi
   if [[ $f =~ ^($dir/(config\.yml|inventory/|utils/|requirements\.)|requirements\.(txt|yml)$|galaxy\.yml$|\.github/(workflows/ci\.yml|scripts/molecule-)) ]]; then
     pairs "${all[@]}"
     exit 0
