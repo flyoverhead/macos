@@ -1,0 +1,29 @@
+---
+
+- name: guard
+  ansible.builtin.import_playbook: ../utils/playbooks/guard.yml
+
+- name: prepare
+  hosts: molecule
+
+  tasks:
+
+    - name: prepare | create second config directory
+      ansible.builtin.file:
+        path: '{{ ansible_facts.user_dir }}/.claude-second'
+        state: directory
+        mode: '0755'
+
+    - name: prepare | create settings of the second config directory
+      ansible.builtin.copy:
+        content: |
+          {
+            "model": "haiku",
+            "permissions": {
+              "deny": [
+                "Read(~/.molecule-own)"
+              ]
+            }
+          }
+        dest: '{{ ansible_facts.user_dir }}/.claude-second/settings.json'
+        mode: '0644'

@@ -1,63 +1,124 @@
 ---
 
-- name: config | create config directory
+# `~` would expand to root's home under become, and the directory of each path
+# is made owner-only, so neither relative nor system paths are accepted.
+- name: config | check policy paths
+  ansible.builtin.assert:
+    that:
+      - item | normpath is match(claude_user_home | normpath | regex_escape ~ '/[^/]+/.+')
+    fail_msg: >-
+      claude_policy_paths takes absolute paths in a directory below
+      {{ claude_user_home }}, not {{ item }}
+    quiet: true
+  loop: '{{ claude_policy_paths }}'
+  when:
+    - claude_policy | length > 0
+
+# Owner-only because Claude Code writes its state file, which can hold tokens,
+# at 0644.
+- name: config | create config directories
   become: true
   ansible.builtin.file:
-    path: '{{ claude_config_path }}'
+    path: '{{ item }}'
     state: directory
     owner: '{{ claude_user_name }}'
     group: '{{ claude_user_group }}'
-    mode: '0755'
+    mode: '0700'
+  loop: >-
+    {{ ([claude_config_path | normpath]
+    + (claude_policy_paths | map('dirname') | map('normpath') | list if claude_policy | length > 0 else []))
+    | unique }}
 
 - name: config | settings
   when:
-    - claude_settings | length > 0
+    - claude_settings_paths | length > 0
+  vars:
+    claude_settings_own_path: "{{ (claude_config_path ~ '/settings.json') | normpath }}"
+    claude_settings_policy_paths: "{{ claude_policy_paths | map('normpath') | list }}"
+    claude_settings_paths: >-
+      {{ (([claude_settings_own_path] if claude_settings | length > 0 else [])
+      + (claude_settings_policy_paths if claude_policy | length > 0 else [])) | unique }}
   block:
 
     - name: config | check settings
+      become: true
       ansible.builtin.stat:
-        path: '{{ claude_config_path }}/settings.json'
-      register: claude_settings_file
+        path: '{{ item }}'
+      register: claude_settings_files
+      loop: '{{ claude_settings_paths }}'
 
-    - name: config | read settings
-      ansible.builtin.slurp:
-        src: '{{ claude_config_path }}/settings.json'
-      register: claude_settings_current
+    # Two listed paths may lead to one file, and the last write would win.
+    - name: config | refuse symlinked settings
+      ansible.builtin.assert:
+        that:
+          - not item.stat.islnk | default(false)
+        fail_msg: '{{ item.item }} is a symlink; list the file it points to'
+        quiet: true
+      loop: '{{ claude_settings_files.results }}'
+      loop_control:
+        label: '{{ item.item }}'
       when:
-        - claude_settings_file.stat.exists
+        - claude_policy | length > 0
+
+    # `no_log` because `env` in the file can hold tokens.
+    - name: config | read settings
+      become: true
+      ansible.builtin.slurp:
+        src: '{{ item.item }}'
+      register: claude_settings_current
+      loop: '{{ claude_settings_files.results }}'
+      loop_control:
+        label: '{{ item.item }}'
+      when:
+        - item.stat.exists
+      no_log: true
 
     # Claude Code rewrites this file at runtime with its own key order and
     # unescaped unicode, so the managed keys are merged over it and the file is
-    # written only when the data differs.
+    # written only when the data differs. `prepend_rp` keeps the rules Claude Code
+    # appends to a list last, so an approved rule is not drift.
     - name: config | create settings
       become: true
       vars:
+        claude_settings_path: '{{ item.item }}'
+        claude_settings_exists: '{{ item.stat.exists }}'
         claude_settings_before: >-
-          {{ claude_settings_current.content | b64decode | from_json
-          if claude_settings_file.stat.exists else {} }}
+          {{ claude_settings_current.results[claude_settings_index].content | b64decode | from_json
+          if claude_settings_exists else {} }}
         claude_settings_after: >-
-          {{ claude_settings_before | combine(claude_settings, recursive=True) }}
+          {{ claude_settings_before
+          | combine(claude_settings if claude_settings_path == claude_settings_own_path else {},
+          recursive=True)
+          | combine(claude_policy if claude_settings_path in claude_settings_policy_paths else {},
+          recursive=True, list_merge='prepend_rp') }}
       ansible.builtin.copy:
         content: "{{
           claude_settings_after
           | to_nice_json(indent=2, sort_keys=False, ensure_ascii=False) }}\n"
-        dest: '{{ claude_config_path }}/settings.json'
+        dest: '{{ claude_settings_path }}'
         owner: '{{ claude_user_name }}'
         group: '{{ claude_user_group }}'
         mode: '0644'
+      loop: '{{ claude_settings_files.results }}'
+      loop_control:
+        index_var: claude_settings_index
+        label: '{{ item.item }}'
       when:
-        - not claude_settings_file.stat.exists or claude_settings_after != claude_settings_before
+        - not claude_settings_exists or claude_settings_after != claude_settings_before
 
     - name: config | set settings permissions
       become: true
       ansible.builtin.file:
-        path: '{{ claude_config_path }}/settings.json'
+        path: '{{ item.item }}'
         state: file
         owner: '{{ claude_user_name }}'
         group: '{{ claude_user_group }}'
         mode: '0644'
+      loop: '{{ claude_settings_files.results }}'
+      loop_control:
+        label: '{{ item.item }}'
       when:
-        - claude_settings_file.stat.exists
+        - item.stat.exists
 
 - name: config | create CLAUDE.md
   become: true

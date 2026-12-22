@@ -22,8 +22,8 @@ def _find(tasks, needle):
 
 def test_settings_are_merged_over_the_existing_file():
     task_vars = _find(CLAUDE, "create settings")["vars"]
-    assert "claude_settings_current.content" in task_vars["claude_settings_before"]
-    assert "combine(claude_settings, recursive=True)" in task_vars["claude_settings_after"]
+    assert "claude_settings_current.results" in task_vars["claude_settings_before"]
+    assert "combine(claude_settings if" in task_vars["claude_settings_after"]
 
 
 def test_settings_keep_the_existing_format():
@@ -36,7 +36,23 @@ def test_settings_permissions_are_enforced_when_the_write_is_skipped():
     task = _find(CLAUDE, "set settings permissions")
     assert task["ansible.builtin.file"]["mode"] == "0644"
     assert task["ansible.builtin.file"]["state"] == "file"
-    assert task["when"] == ["claude_settings_file.stat.exists"]
+    assert task["when"] == ["item.stat.exists"]
+
+
+def test_config_directories_are_owner_only():
+    task = _find(CLAUDE, "create config director")
+    assert task["ansible.builtin.file"]["mode"] == "0700"
+    assert task["ansible.builtin.file"]["state"] == "directory"
+    assert "claude_config_path" in task["loop"]
+    assert "claude_policy_paths | map('dirname')" in task["loop"]
+
+
+def test_settings_are_read_as_root_and_their_content_is_not_logged():
+    assert _find(CLAUDE, "check settings")["become"] is True
+    read = _find(CLAUDE, "read settings")
+    assert read["become"] is True
+    assert read["no_log"] is True
+    assert "claude_settings_current" not in _find(CLAUDE, "create settings")["loop"]
 
 
 def test_every_file_is_opt_in():

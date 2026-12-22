@@ -18,6 +18,8 @@ user-scope MCP servers. Every part is opt-in.
 | `claude_tmp_path` | Where the installer is downloaded to | `~/tmp` |
 | `claude_config_path` | Claude Code config directory, i.e. `CLAUDE_CONFIG_DIR` | `/Users/me/.claude` |
 | `claude_settings` | Deep-merged over `settings.json`. Empty leaves the file alone | Definition example in [defaults/main.yml](defaults/main.yml) |
+| `claude_policy` | Settings merged into every file in `claude_policy_paths`. Empty means no policy | Definition example in [defaults/main.yml](defaults/main.yml) |
+| `claude_policy_paths` | Absolute paths of the `settings.json` files the policy applies to | `[/Users/me/.claude/settings.json]` |
 | `claude_md` | Written verbatim to `CLAUDE.md`. Empty leaves the file alone | `''` |
 | `claude_statusline_install` | Deploy `statusline.sh` into the config directory | `false` |
 | `claude_json_path` | Claude Code's state file, `.claude.json` | `/Users/me/.claude.json` |
@@ -52,6 +54,22 @@ user-scope MCP servers. Every part is opt-in.
   a managed value differs: Claude Code's own key order and unescaped unicode
   are not a change. Owner, group and mode `0644` are enforced on every run
   by a separate task.
+- **One policy can cover several config directories.** `claude_policy` is
+  merged into every file in `claude_policy_paths`, after `claude_settings`.
+  Scalars win. Lists are added to the lists of the file, policy entries first,
+  so each file keeps its own rules. `claude_settings` still reaches only
+  `claude_config_path`. A missing file is created, so an unused directory
+  starts with the policy. Removing an entry from `claude_policy` does not
+  remove it from the files, except in a list that `claude_settings` also names.
+- **Policy paths are checked first.** Each one must be an absolute path in a
+  directory below `claude_user_home`; `~`, relative and system paths stop the
+  run before anything changes. With a policy set, a `settings.json` that is a
+  symlink also stops the run: list the file it points to.
+- **Config directories are owner-only.** `claude_config_path`, and with a policy
+  the directory of every policy path, are set to `0700` and owned by
+  `claude_user_name`. With `CLAUDE_CONFIG_DIR` set, Claude Code keeps its state
+  file, which can hold tokens, in that directory at `0644`. The default
+  `~/.claude.json` lies outside it and is not covered.
 - **MCP servers are written into Claude Code's state file.** `.claude.json`
   holds the OAuth account, caches and per-project history, and Claude Code
   rewrites it constantly, so each server in `claude_mcp_servers` replaces the
@@ -73,7 +91,8 @@ user-scope MCP servers. Every part is opt-in.
 ## Check mode
 
 `--check --diff` reports drift in `settings.json`, `CLAUDE.md` and
-`statusline.sh`. For `settings.json`, drift means a managed value differs from
+`statusline.sh`. The diff shows lines of `settings.json`, so keep tokens out of
+its `env`. For `settings.json`, drift means a managed value differs from
 the file, not that Claude Code reordered keys. The state file task is
 `no_log: true`, so a check run reports that `.claude.json` would change but
 not how.

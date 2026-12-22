@@ -22,6 +22,7 @@
         - '{{ claude_verify_home }}/.claude/settings.json'
         - '{{ claude_verify_home }}/.claude/CLAUDE.md'
         - '{{ claude_verify_home }}/.claude.json'
+        - '{{ claude_verify_home }}/.claude-second/settings.json'
 
     - name: verify | statusline script
       ansible.builtin.stat:
@@ -39,3 +40,25 @@
           - claude_verify_files.results[1].content | b64decode == claude_md
           - claude_verify_state.mcpServers.molecule == claude_mcp_servers.molecule
           - claude_verify_statusline.stat.executable
+
+    - name: verify | config directories
+      ansible.builtin.stat:
+        path: '{{ item }}'
+      register: claude_verify_directories
+      loop:
+        - '{{ claude_verify_home }}/.claude'
+        - '{{ claude_verify_home }}/.claude-second'
+
+    - name: verify | policy is in both files and the second one keeps its own settings
+      vars:
+        claude_verify_settings: '{{ claude_verify_files.results[0].content | b64decode | from_json }}'
+        claude_verify_second: '{{ claude_verify_files.results[3].content | b64decode | from_json }}'
+      ansible.builtin.assert:
+        that:
+          - claude_verify_settings.cleanupPeriodDays == 14
+          - claude_verify_settings.permissions.deny == ['Read(~/.molecule-policy)']
+          - claude_verify_second.cleanupPeriodDays == 14
+          - claude_verify_second.permissions.deny == ['Read(~/.molecule-policy)', 'Read(~/.molecule-own)']
+          - claude_verify_second.model == 'haiku'
+          - claude_verify_second.env is not defined
+          - claude_verify_directories.results | map(attribute='stat.mode') | unique == ['0700']

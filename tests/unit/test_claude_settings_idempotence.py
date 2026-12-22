@@ -51,20 +51,24 @@ def _claude_writes(data):
     return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
 
-def _run(live, managed):
-    """Return the text the task leaves in settings.json, or None when it does not write."""
+def _run(live, managed, policy=None, path="/tmp/claude/settings.json", policy_paths=None):
+    """Return the text the task leaves in one target file, or None when it does not write."""
     task = _find(TASKS, "create settings")
+    current = {}
+    if live is not None:
+        current["content"] = base64.b64encode(live.encode()).decode()
     variables = {
-        "claude_settings_file": {"stat": {"exists": live is not None}},
+        "item": {"item": path, "stat": {"exists": live is not None}},
+        "claude_settings_index": 0,
+        "claude_settings_current": {"results": [current]},
         "claude_settings": managed,
+        "claude_policy": policy or {},
+        "claude_policy_paths": policy_paths or ["/tmp/claude/settings.json"],
         "claude_config_path": "/tmp/claude",
         "claude_user_name": "user",
         "claude_user_group": "staff",
     }
-    if live is not None:
-        variables["claude_settings_current"] = {
-            "content": base64.b64encode(live.encode()).decode()
-        }
+    variables.update(_trust(_find(TASKS, "config | settings").get("vars", {})))
     variables.update(_trust(task.get("vars", {})))
     templar = Templar(loader=DataLoader(), variables=variables)
     whens = task.get("when", [])
@@ -74,8 +78,8 @@ def _run(live, managed):
     return templar.template(trust_as_template(task["ansible.builtin.copy"]["content"]))
 
 
-def _changes(live, managed):
-    written = _run(live, managed)
+def _changes(live, managed, *args, **kwargs):
+    written = _run(live, managed, *args, **kwargs)
     return written is not None and written != live
 
 

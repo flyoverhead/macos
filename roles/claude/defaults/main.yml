@@ -32,6 +32,20 @@ claude_settings: {}
   #   type: command
   #   command: bash "$HOME/.claude/statusline.sh"
 
+# Settings shared by every file in `claude_policy_paths`, merged after
+# `claude_settings`: scalars win, lists are added to the lists of the file.
+# Empty means no policy.
+claude_policy: {}
+  # permissions:
+  #   deny:
+  #     - Read(~/.netrc)
+  #   disableBypassPermissionsMode: disable
+
+# `settings.json` files the policy applies to, one per configuration directory.
+# Absolute paths below the user's home: their directories are made owner-only.
+claude_policy_paths:
+  - '{{ claude_config_path }}/settings.json'
+
 # Written verbatim to `CLAUDE.md`. Empty means the file is left alone.
 claude_md: ''
 
