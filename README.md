@@ -3,11 +3,12 @@
 [![Version](https://img.shields.io/badge/version-3.2.0-blue)](galaxy.yml)
 [![ansible-core](https://img.shields.io/badge/ansible--core-%E2%89%A52.16-black?logo=ansible&logoColor=white)](https://docs.ansible.com/ansible-core/devel/index.html)
 [![License](https://img.shields.io/badge/license-GPL--3.0--only-green)](https://www.gnu.org/licenses/gpl-3.0)
-[![Platform](https://img.shields.io/badge/platform-macOS%2015%20%7C%2026-000000?logo=apple&logoColor=white)](#-supported-os)
-[![Roles](https://img.shields.io/badge/roles-5-orange)](#-roles)
+[![Platform](https://img.shields.io/badge/platform-macOS%2027-000000?logo=apple&logoColor=white)](#-supported-os)
+[![Roles](https://img.shields.io/badge/roles-6-orange)](#-roles)
 
 macOS workstation configuration: Homebrew and the software on top of it, a zsh
-login shell, Claude Code, the Dock, and system preferences.
+login shell, Claude Code, Vault secrets for its tools, the Dock, and system
+preferences.
 
 These roles configure a Mac you already have. Every list they take defaults to
 empty, so the collection installs nothing until an inventory tells it what to
@@ -48,12 +49,13 @@ ansible-galaxy collection install git+https://github.com/flyoverhead/macos.git
 Full documentation and usage examples of role `<role>` can be found in
 `roles/<role>/README.md`.
 
-Run `flyoverhead.macos.packages` first. It installs Homebrew, which the other
-others depend on, plus the applications that `dock` places, the font that
+Run `flyoverhead.macos.packages` first. It installs Homebrew, which other roles
+depend on, plus the applications that `dock` places, the font that
 makes the `ohmyzsh` prompt render and the `jq` the `claude` status line needs.
 `dock` needs `dockutil` and the applications themselves, so it goes after
-`packages`. `claude` and `osx` are independent of the rest and can go
-anywhere after `packages`.
+`packages`. `vault_run` needs the Vault client, also from `packages`; run it
+before `claude` when MCP servers start through it. `osx` is independent of the
+rest.
 
 ### Example Playbook
 
@@ -64,6 +66,7 @@ anywhere after `packages`.
   roles:
     - flyoverhead.macos.packages
     - flyoverhead.macos.ohmyzsh
+    - flyoverhead.macos.vault_run
     - flyoverhead.macos.claude
     - flyoverhead.macos.dock
     - flyoverhead.macos.osx
@@ -80,7 +83,8 @@ Worked, test-sized configurations for each role are in
 
 Apple Silicon only. `packages_homebrew_root_path` defaults to `/opt/homebrew`,
 which is the Apple Silicon prefix; an Intel Mac needs it set to
-`/usr/local`. Rosetta installation is skipped on Intel automatically.
+`/usr/local`, and `vault_run` stops there because Homebrew owns that directory.
+Rosetta installation is skipped on Intel automatically.
 
 ## 📦 Roles
 
@@ -151,7 +155,7 @@ which is the Apple Silicon prefix; an Intel Mac needs it set to
 ## 🧪 Testing
 
 Every role has a molecule scenario under `extensions/molecule/<role>/`, run in CI on
-GitHub-hosted macOS 27 runner (`xcode-27`, arm64). Each scenario
+the GitHub-hosted macOS 27 runner (`xcode-27`, arm64). Each scenario
 converges its role on the runner itself, an ephemeral VM, with the test values in its
 `vars/main.yml`, then runs idempotence (any `changed` fails) and verify, which reads the
 result back: `brew list`, `git config`, `.zshrc`, `dockutil --find`, `defaults read`.
@@ -160,10 +164,10 @@ molecule does not run locally: a scenario converges the machine it runs on, so
 `utils/playbooks/guard.yml` stops any run outside a GitHub-hosted runner before a
 role task executes.
 
-CI runs the scenarios whose role changed in a pull request, on both runners; push to
-`main`, the Monday schedule and a manual run test everything. Not covered: the
-Homebrew install itself (runners ship with Homebrew), VS Code extensions and settings,
-the Docker config, `packages_brew_upgrade`, and Intel Macs.
+CI runs the scenarios whose role changed in a pull request or a push to `main`, and all
+of them when shared test files change, on the Monday schedule and on a manual run. Not
+covered: the Homebrew install itself (runners ship with Homebrew), VS Code extensions
+and settings, the Docker config, `packages_brew_upgrade`, and Intel Macs.
 
 `task lint` runs `ansible-lint` and `yamllint`, `task test` the unit tests and `task
 build` produces the collection tarball.
