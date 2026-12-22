@@ -15,7 +15,7 @@ vault_run_profiles:
     command:
       - /bin/sh
       - -c
-      - read -r line; test "${#MOLECULE_TOKEN}" -eq 21 && echo "got $line"
+      - read -r line; test "$MOLECULE_TOKEN" = molecule-not-a-secret && echo "got $line"
     mount: kv
     path: app
     secrets:
