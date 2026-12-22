@@ -15,7 +15,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}
+  # A push to main tests only its own change, so the next push must not cancel it.
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -74,7 +75,7 @@ jobs:
         id: select
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           pairs=$(.github/scripts/molecule-scenarios.sh "$EVENT" "$BASE")
           echo "pairs=$pairs" >> "$GITHUB_OUTPUT"
