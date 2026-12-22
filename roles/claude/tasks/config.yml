@@ -11,20 +11,28 @@
 
 - name: config | settings
   when:
-    - claude_settings | length > 0
+    - claude_settings_paths | length > 0
+  vars:
+    claude_settings_own_path: '{{ claude_config_path }}/settings.json'
+    claude_settings_paths: >-
+      {{ [claude_settings_own_path] if claude_settings | length > 0 else [] }}
   block:
 
     - name: config | check settings
       ansible.builtin.stat:
-        path: '{{ claude_config_path }}/settings.json'
-      register: claude_settings_file
+        path: '{{ item }}'
+      register: claude_settings_files
+      loop: '{{ claude_settings_paths }}'
 
     - name: config | read settings
       ansible.builtin.slurp:
-        src: '{{ claude_config_path }}/settings.json'
+        src: '{{ item.item }}'
       register: claude_settings_current
+      loop: '{{ claude_settings_files.results }}'
+      loop_control:
+        label: '{{ item.item }}'
       when:
-        - claude_settings_file.stat.exists
+        - item.stat.exists
 
     # Claude Code rewrites this file at runtime with its own key order and
     # unescaped unicode, so the managed keys are merged over it and the file is
@@ -32,32 +40,39 @@
     - name: config | create settings
       become: true
       vars:
+        claude_settings_path: '{{ item.item.item }}'
+        claude_settings_exists: '{{ item.item.stat.exists }}'
         claude_settings_before: >-
-          {{ claude_settings_current.content | b64decode | from_json
-          if claude_settings_file.stat.exists else {} }}
+          {{ item.content | b64decode | from_json if claude_settings_exists else {} }}
         claude_settings_after: >-
           {{ claude_settings_before | combine(claude_settings, recursive=True) }}
       ansible.builtin.copy:
         content: "{{
           claude_settings_after
           | to_nice_json(indent=2, sort_keys=False, ensure_ascii=False) }}\n"
-        dest: '{{ claude_config_path }}/settings.json'
+        dest: '{{ claude_settings_path }}'
         owner: '{{ claude_user_name }}'
         group: '{{ claude_user_group }}'
         mode: '0644'
+      loop: '{{ claude_settings_current.results }}'
+      loop_control:
+        label: '{{ item.item.item }}'
       when:
-        - not claude_settings_file.stat.exists or claude_settings_after != claude_settings_before
+        - not claude_settings_exists or claude_settings_after != claude_settings_before
 
     - name: config | set settings permissions
       become: true
       ansible.builtin.file:
-        path: '{{ claude_config_path }}/settings.json'
+        path: '{{ item.item }}'
         state: file
         owner: '{{ claude_user_name }}'
         group: '{{ claude_user_group }}'
         mode: '0644'
+      loop: '{{ claude_settings_files.results }}'
+      loop_control:
+        label: '{{ item.item }}'
       when:
-        - claude_settings_file.stat.exists
+        - item.stat.exists
 
 - name: config | create CLAUDE.md
   become: true
