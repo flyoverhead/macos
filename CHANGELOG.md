@@ -2,6 +2,22 @@
 
 All notable changes to `flyoverhead.macos`.
 
+## 3.1.0 - 2026-12-22
+
+### Added
+
+- **`claude`: one policy for several config directories.** `claude_policy` is
+  merged into every `settings.json` in `claude_policy_paths`. Scalars win and
+  lists are added to the lists of the file, so each account keeps its own
+  model, plugins and rules.
+  **Action:** none; both variables are opt-in.
+
+### Changed
+
+- **`claude`: config directories are `0700` instead of `0755`.** Claude Code
+  writes its state file, which can hold tokens, at `0644`.
+  **Action:** none, unless another user reads that directory.
+
 ## 3.0.4 - 2026-12-10
 
 ### Added
