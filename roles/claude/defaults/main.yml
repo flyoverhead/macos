@@ -42,7 +42,7 @@ claude_policy: {}
   #   disableBypassPermissionsMode: disable
 
 # `settings.json` files the policy applies to, one per configuration directory.
-# Only files in the user's home: their directories are made owner-only.
+# Absolute paths below the user's home: their directories are made owner-only.
 claude_policy_paths:
   - '{{ claude_config_path }}/settings.json'
 

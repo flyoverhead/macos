@@ -14,8 +14,9 @@ All notable changes to `flyoverhead.macos`.
 
 ### Changed
 
-- **`claude`: config directories are `0700` instead of `0755`.** Claude Code
-  writes its state file, which can hold tokens, at `0644`.
+- **`claude`: config directories are `0700` instead of `0755`.** With
+  `CLAUDE_CONFIG_DIR` set, Claude Code keeps its state file, which can hold
+  tokens, there at `0644`.
   **Action:** none, unless another user reads that directory.
 
 ## 3.0.4 - 2026-12-10

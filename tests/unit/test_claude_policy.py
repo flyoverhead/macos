@@ -116,3 +116,45 @@ def test_policy_skips_the_role_file_when_it_is_not_listed():
 
 def test_missing_file_is_created_from_the_policy():
     assert json.loads(_run(None, {}, POLICY, OTHER, **BOTH)) == POLICY
+
+
+def test_spellings_of_one_file_are_one_target_and_get_the_policy():
+    for spelling in ("/tmp/claude//settings.json", "/tmp/claude/./settings.json"):
+        assert _targets({"model": "opus"}, POLICY, [spelling]) == [OWN]
+        data = json.loads(_run(None, {"model": "opus"}, POLICY, OWN, policy_paths=[spelling]))
+        assert data == {"model": "opus", **POLICY}
+
+
+def _accepted(path, home="/Users/me"):
+    task = _find(TASKS, "check policy paths")
+    templar = Templar(
+        loader=DataLoader(), variables={"item": path, "claude_user_home": home}
+    )
+    return all(
+        templar.template(_trust("{{ (%s) | bool }}" % that))
+        for that in task["ansible.builtin.assert"]["that"]
+    )
+
+
+def test_policy_paths_must_be_absolute_and_inside_the_home():
+    assert _accepted("/Users/me/.claude/settings.json")
+    for path in (
+        "~/.claude/settings.json",
+        ".claude/settings.json",
+        "/Library/Application Support/ClaudeCode/managed-settings.json",
+        "/Users/me/../other/.claude/settings.json",
+        "/Users/meow/.claude/settings.json",
+        "/Users/me/settings.json",
+    ):
+        assert not _accepted(path), path
+
+
+def test_policy_paths_are_checked_before_anything_is_changed():
+    names = [task["name"] for task in TASKS]
+    assert names.index("config | check policy paths") == 0
+
+
+def test_symlinked_settings_file_is_refused_when_a_policy_is_set():
+    task = _find(TASKS, "refuse symlinked settings")
+    assert task["ansible.builtin.assert"]["that"] == ["not item.stat.islnk | default(false)"]
+    assert "claude_policy | length > 0" in task["when"]

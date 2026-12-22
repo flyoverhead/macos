@@ -64,3 +64,11 @@ affects credential protection. A local converge is not possible: the molecule gu
 workstation. Until GitHub Actions has run, the role is proven by unit tests only.
 
 ## Deviations
+
+- 2026-12-22, after review: policy paths are checked before any change. `~` would have sent the
+  policy to root's home, and a system path would have become owner-only.
+- 2026-12-22, after review: paths are normalised, and symlinked settings files are refused when a
+  policy is set. Two spellings of one file made the policy disappear on alternate runs.
+- 2026-12-22, after review: settings are read with `become` and `no_log`, and their content is no
+  longer a loop item. The directories are now `0700`, and `env` in the file can hold tokens.
+- 2026-12-22: loop lists use `unique` instead of `union`, which does not keep the order.

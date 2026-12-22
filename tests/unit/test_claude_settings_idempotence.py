@@ -54,11 +54,13 @@ def _claude_writes(data):
 def _run(live, managed, policy=None, path="/tmp/claude/settings.json", policy_paths=None):
     """Return the text the task leaves in one target file, or None when it does not write."""
     task = _find(TASKS, "create settings")
-    item = {"item": {"item": path, "stat": {"exists": live is not None}}}
+    current = {}
     if live is not None:
-        item["content"] = base64.b64encode(live.encode()).decode()
+        current["content"] = base64.b64encode(live.encode()).decode()
     variables = {
-        "item": item,
+        "item": {"item": path, "stat": {"exists": live is not None}},
+        "claude_settings_index": 0,
+        "claude_settings_current": {"results": [current]},
         "claude_settings": managed,
         "claude_policy": policy or {},
         "claude_policy_paths": policy_paths or ["/tmp/claude/settings.json"],

@@ -51,8 +51,8 @@ instead of `0755`. So is the parent directory of every file in `claude_policy_pa
 - **Idempotence:** files are compared as data and written only on a difference.
 - **Check mode:** `--check --diff` shows the drift for each file and writes nothing.
 - **Invalid JSON in a target:** the task fails for that file and leaves it unchanged.
-- **Scope of paths:** only files owned by `claude_user_name`. Listing a system path would change
-  its directory's owner and mode, which the README will warn about.
+- **Scope of paths:** absolute paths in a directory below `claude_user_home`, and no symlinks.
+  Anything else stops the run, so the policy never lands in another place without notice.
 
 ## Rollback
 
