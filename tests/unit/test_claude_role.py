@@ -39,6 +39,14 @@ def test_settings_permissions_are_enforced_when_the_write_is_skipped():
     assert task["when"] == ["item.stat.exists"]
 
 
+def test_config_directories_are_owner_only():
+    task = _find(CLAUDE, "create config director")
+    assert task["ansible.builtin.file"]["mode"] == "0700"
+    assert task["ansible.builtin.file"]["state"] == "directory"
+    assert "claude_config_path" in task["loop"]
+    assert "claude_policy_paths | map('dirname')" in task["loop"]
+
+
 def test_every_file_is_opt_in():
     assert DEFAULTS["claude_settings"] == {}
     assert DEFAULTS["claude_md"] == ""

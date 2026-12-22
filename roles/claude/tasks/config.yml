@@ -1,13 +1,19 @@
 ---
 
-- name: config | create config directory
+# Owner-only because Claude Code writes its state file, which can hold tokens,
+# at 0644.
+- name: config | create config directories
   become: true
   ansible.builtin.file:
-    path: '{{ claude_config_path }}'
+    path: '{{ item }}'
     state: directory
     owner: '{{ claude_user_name }}'
     group: '{{ claude_user_group }}'
-    mode: '0755'
+    mode: '0700'
+  loop: >-
+    {{ ([claude_config_path]
+    + (claude_policy_paths | map('dirname') | list if claude_policy | length > 0 else []))
+    | unique }}
 
 - name: config | settings
   when:
@@ -15,8 +21,8 @@
   vars:
     claude_settings_own_path: '{{ claude_config_path }}/settings.json'
     claude_settings_paths: >-
-      {{ ([claude_settings_own_path] if claude_settings | length > 0 else [])
-      | union(claude_policy_paths if claude_policy | length > 0 else []) }}
+      {{ (([claude_settings_own_path] if claude_settings | length > 0 else [])
+      + (claude_policy_paths if claude_policy | length > 0 else [])) | unique }}
   block:
 
     - name: config | check settings
